@@ -2,6 +2,8 @@ const Student = require('../models/Student');
 const Fee = require('../models/Fee');
 const Attendance = require('../models/Attendance');
 const Grade = require('../models/Grade');
+const Parent = require('../models/Parent');
+const Class = require('../models/Class');
 
 // @desc    Get Admin Dashboard Stats
 // @route   GET /api/stats/admin
@@ -37,13 +39,37 @@ const getAdminStats = async (req, res) => {
     });
     
     // We can just return the raw numbers or a percentage
+    const classAttendance = await Attendance.aggregate([
+      {
+        $group: {
+          _id: '$class',
+          sessions: { $sum: 1 },
+          records: { $push: '$records' },
+        }
+      }
+    ]);
+
+    const attendanceSummary = classAttendance.map((entry) => {
+      const records = entry.records.flat();
+      const checked = records.length;
+      const present = records.filter((record) => record.status === 'Present').length;
+      return {
+        classId: entry._id,
+        sessions: entry.sessions,
+        checked,
+        present,
+        attendanceRate: checked > 0 ? Number(((present / checked) * 100).toFixed(2)) : 0,
+      };
+    });
+
     res.status(200).json({
       totalStudents,
       totalRevenue,
       attendance: {
         presentCount,
         totalChecked: totalCount
-      }
+      },
+      attendanceSummary,
     });
 
   } catch (error) {
@@ -57,7 +83,9 @@ const getAdminStats = async (req, res) => {
 const getStudentPortalStats = async (req, res) => {
   try {
     // req.user has _id from the JWT token
-    const student = await Student.findOne({ user: req.user._id }).populate('user', 'name email');
+    const student = await Student.findOne({ user: req.user._id })
+      .populate('user', 'name email')
+      .populate('guardianContacts.parent');
     
     if (!student) {
       return res.status(404).json({ message: 'Student Profile not found' });
@@ -80,11 +108,20 @@ const getStudentPortalStats = async (req, res) => {
       };
     });
 
+    const pendingFees = fees.reduce((sum, fee) => {
+      return fee.paid ? sum : sum + Number(fee.amount || 0);
+    }, 0);
+
     res.status(200).json({
       profile: student,
+      studentId: student.studentId,
+      grade: student.grade,
       grades,
+      gradesCount: grades.length,
       fees,
+      totalFees: pendingFees,
       attendance: studentAttendance
+      ,attendanceCount: studentAttendance.length,
     });
 
   } catch (error) {
@@ -92,4 +129,45 @@ const getStudentPortalStats = async (req, res) => {
   }
 };
 
-module.exports = { getAdminStats, getStudentPortalStats };
+const getParentPortalStats = async (req, res) => {
+  try {
+    const parent = await Parent.findOne({ user: req.user._id })
+      .populate('children');
+
+    if (!parent) {
+      return res.status(404).json({ message: 'Parent profile not found' });
+    }
+
+    const children = [];
+
+    for (const child of parent.children) {
+      const childStudent = await Student.findById(child._id).populate('user', 'name email');
+      if (!childStudent) continue;
+
+      const grades = await Grade.find({ student: childStudent._id });
+      const fees = await Fee.find({ student: childStudent._id }).sort({ createdAt: -1 });
+      const attendanceRecords = await Attendance.find({ 'records.student': childStudent._id }).sort({ date: -1 }).limit(30);
+
+      const attendance = attendanceRecords.map((record) => {
+        const myRecord = record.records.find((r) => r.student.toString() === childStudent._id.toString());
+        return { date: record.date, status: myRecord ? myRecord.status : 'Unknown' };
+      });
+
+      children.push({
+        profile: childStudent,
+        grades,
+        fees,
+        attendance,
+      });
+    }
+
+    res.json({
+      parent,
+      children,
+    });
+  } catch (error) {
+    res.status(500).json({ message: error.message });
+  }
+};
+
+module.exports = { getAdminStats, getStudentPortalStats, getParentPortalStats };

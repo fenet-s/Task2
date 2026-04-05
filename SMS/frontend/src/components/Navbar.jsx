@@ -35,9 +35,14 @@ export default function Navbar() {
           )}
           {user.role === 'Admin' && (
             <>
+              <Link to="/assignments" className="rounded-full px-4 py-2 text-sm font-medium text-white/80 transition hover:bg-white/10 hover:text-white">Assignments</Link>
               <Link to="/registrar" className="rounded-full px-4 py-2 text-sm font-medium text-white/80 transition hover:bg-white/10 hover:text-white">Registrar</Link>
+              <Link to="/teachers" className="rounded-full px-4 py-2 text-sm font-medium text-white/80 transition hover:bg-white/10 hover:text-white">Teachers</Link>
               <Link to="/bursar" className="rounded-full px-4 py-2 text-sm font-medium text-white/80 transition hover:bg-white/10 hover:text-white">Fees</Link>
             </>
+          )}
+          {user.role === 'Parent' && (
+            <Link to="/parent-portal" className="rounded-full px-4 py-2 text-sm font-medium text-white/80 transition hover:bg-white/10 hover:text-white">Parent Portal</Link>
           )}
         </div>
 

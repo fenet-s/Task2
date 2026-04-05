@@ -25,7 +25,7 @@ const attendanceSchema = new mongoose.Schema({
   }],
   recordedBy: {
     type: mongoose.Schema.Types.ObjectId,
-    ref: 'Teacher',
+    ref: 'User',
     required: true,
   },
   createdAt: {

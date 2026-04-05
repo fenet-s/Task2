@@ -1,6 +1,63 @@
 ﻿const Attendance = require('../models/Attendance');
 const Grade = require('../models/Grade');
 const Class = require('../models/Class');
+const Teacher = require('../models/Teacher');
+const TeacherAssignment = require('../models/TeacherAssignment');
+
+const getTeacherProfile = async (userId) => Teacher.findOne({ user: userId });
+
+const isTeacherAssignedToClass = async (teacherId, classId) => {
+  if (!classId) return false;
+  const assignment = await TeacherAssignment.findOne({ teacher: teacherId, class: classId });
+  if (assignment) return true;
+
+  const klass = await Class.findById(classId);
+  return !!klass && klass.teacher.toString() === teacherId.toString();
+};
+
+const isTeacherAssignedToStudents = async (teacherId, studentIds = []) => {
+  if (!studentIds.length) return false;
+
+  const assignments = await TeacherAssignment.find({ teacher: teacherId }).select('students');
+  const allowed = new Set(assignments.flatMap((assignment) => assignment.students.map((id) => id.toString())));
+
+  return studentIds.every((studentId) => allowed.has(studentId.toString()));
+};
+
+const resolveTeacherClass = async (teacherId, classId, studentIds = []) => {
+  if (classId && classId !== 'General') {
+    const klass = await Class.findById(classId);
+    if (klass) return klass;
+  }
+
+  const assignedClass = await Class.findOne({ teacher: teacherId });
+  if (assignedClass) return assignedClass;
+
+  return Class.findOneAndUpdate(
+    { name: 'Default', teacher: teacherId, subject: 'General' },
+    { name: 'Default', teacher: teacherId, subject: 'General', students: studentIds },
+    { upsert: true, new: true }
+  );
+};
+
+const ensureTeacherAuthorization = async (req, classId, studentIds = []) => {
+  if (req.user.role === 'Admin') return { ok: true };
+
+  const teacher = await getTeacherProfile(req.user._id);
+  if (!teacher) {
+    return { ok: false, status: 404, message: 'Teacher profile not found' };
+  }
+
+  if (classId && classId !== 'General') {
+    const classAllowed = await isTeacherAssignedToClass(teacher._id, classId);
+    if (classAllowed) return { ok: true, teacher };
+  }
+
+  const studentAllowed = await isTeacherAssignedToStudents(teacher._id, studentIds);
+  if (studentAllowed) return { ok: true, teacher };
+
+  return { ok: false, status: 403, message: 'Access denied. Students/classes are not assigned to this teacher.' };
+};
 
 // @desc    Record or update attendance for a class
 // @route   POST /api/classroom/attendance
@@ -8,29 +65,21 @@ const Class = require('../models/Class');
 const recordAttendance = async (req, res) => {
   try {
     const { classId, date, records, teacherId } = req.body;
+    const studentIds = (records || []).map((record) => record.student).filter(Boolean);
 
-    // FIX: If no classId is provided (e.g. from general list), try to find a valid Class ID or create a placeholder
-    let targetClassId = classId;
-    if (!targetClassId || targetClassId === 'General') {
-      const firstClass = await Class.findOne();
-      if (firstClass) {
-        targetClassId = firstClass._id;
-      } else {
-        // Fallback: create a Default Class if none exists to avoid validation error
-        const placeholderClass = await Class.findOneAndUpdate(
-          { name: 'Default' },
-          { name: 'Default', teacher: req.user.id, subject: 'General' },
-          { upsert: true, new: true }
-        );
-        targetClassId = placeholderClass._id;
-      }
+    const authorization = await ensureTeacherAuthorization(req, classId, studentIds);
+    if (!authorization.ok) {
+      return res.status(authorization.status).json({ message: authorization.message });
     }
 
+    const teacherProfile = authorization.teacher || await getTeacherProfile(req.user._id);
+    const targetClass = await resolveTeacherClass(teacherProfile?._id || teacherId, classId, studentIds);
+
     const attendance = await Attendance.create({
-      class: targetClassId,
+      class: targetClass._id,
       date: date || Date.now(),
       records,
-      recordedBy: teacherId || req.user.id
+      recordedBy: req.user._id,
     });
 
     res.status(201).json({ message: 'Attendance recorded successfully', attendance });
@@ -46,6 +95,14 @@ const recordAttendance = async (req, res) => {
 const saveGrades = async (req, res) => {
   try {
     const { classId, subject, teacherId, gradesData } = req.body;
+    const studentIds = (gradesData || []).map((data) => data.student).filter(Boolean);
+
+    const authorization = await ensureTeacherAuthorization(req, classId, studentIds);
+    if (!authorization.ok) {
+      return res.status(authorization.status).json({ message: authorization.message });
+    }
+
+    const teacherProfile = authorization.teacher || await getTeacherProfile(req.user._id);
     
     const results = [];
 
@@ -54,7 +111,7 @@ const saveGrades = async (req, res) => {
 
       if (grade) {
         grade.marks = data.marks;
-        grade.teacher = teacherId || req.user.id;
+        grade.teacher = req.user._id;
         await grade.save();
         results.push(grade);
       } else {
@@ -62,7 +119,7 @@ const saveGrades = async (req, res) => {
           student: data.student,
           class: classId,
           subject,
-          teacher: teacherId || req.user.id,
+          teacher: req.user._id,
           marks: data.marks
         });
         results.push(newGrade);
@@ -81,6 +138,15 @@ const saveGrades = async (req, res) => {
 const getGrades = async (req, res) => {
   try {
     const { classId, subject } = req.params;
+
+    if (req.user.role !== 'Admin') {
+      const teacher = await getTeacherProfile(req.user._id);
+      if (!teacher) return res.status(404).json({ message: 'Teacher profile not found' });
+      const allowed = await isTeacherAssignedToClass(teacher._id, classId);
+      if (!allowed) {
+        return res.status(403).json({ message: 'Access denied. This class is not assigned to you.' });
+      }
+    }
     
     const grades = await Grade.find({ class: classId, subject })
       .populate({

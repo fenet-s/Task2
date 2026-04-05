@@ -19,6 +19,8 @@ mongoose.connect(process.env.MONGO_URI)
 app.use('/api/auth', require('./routes/authRoutes'));
 app.use('/api/fees', require('./routes/feeRoutes'));
 app.use('/api/classroom', require('./routes/classroomRoutes'));
+app.use('/api/assignments', require('./routes/assignmentRoutes'));
+app.use('/api/teachers', require('./routes/teacherRoutes'));
 app.use('/api/students', require('./routes/studentRoutes'));
 app.use('/api/stats', require('./routes/statsRoutes'));
 

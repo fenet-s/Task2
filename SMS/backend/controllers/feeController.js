@@ -1,5 +1,6 @@
 const Fee = require('../models/Fee');
 const Student = require('../models/Student');
+const Parent = require('../models/Parent');
 
 // @desc    Record a new payment
 // @route   POST /api/fees
@@ -11,6 +12,18 @@ const recordPayment = async (req, res) => {
     const student = await Student.findById(studentId);
     if (!student) {
       return res.status(404).json({ message: 'Student not found' });
+    }
+
+    if (req.user.role === 'Parent') {
+      const parent = await Parent.findOne({ user: req.user._id });
+      if (!parent) {
+        return res.status(404).json({ message: 'Parent profile not found' });
+      }
+
+      const isLinkedChild = parent.children.some((childId) => childId.toString() === student._id.toString());
+      if (!isLinkedChild) {
+        return res.status(403).json({ message: 'You can only pay fees for your linked students.' });
+      }
     }
 
     const fee = await Fee.create({

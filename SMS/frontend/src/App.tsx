@@ -6,11 +6,13 @@
 } from "react-router-dom";
 import { AuthProvider } from "./context/AuthContext";
 import Login from "./pages/Login";
-import RegisterStudent from "./pages/RegisterStudent";
+import RegisterStudent from "./pages/RegisterStudentEnhanced";
+import Assignments from "./pages/Assignments";
 import Dashboard from "./pages/Dashboard";
 import AttendanceChecklist from "./pages/AttendanceChecklist";
 import GradeSpreadsheet from "./pages/GradeSpreadsheet";
 import Registrar from "./pages/Registrar";
+import Teachers from "./pages/Teachers";
 import Bursar from "./pages/Bursar";
 import ReportCard from "./pages/ReportCard";
 import ProtectedRoute from "./components/ProtectedRoute";
@@ -22,6 +24,14 @@ function App() {
         <Routes>
           <Route path="/login" element={<Login />} />
           <Route path="/register-student" element={<RegisterStudent />} />
+          <Route
+            path="/parent-portal"
+            element={
+              <ProtectedRoute allowedRoles={["Parent"]}>
+                <Dashboard />
+              </ProtectedRoute>
+            }
+          />
           <Route path="/" element={<Navigate to="/dashboard" replace />} />
           <Route
             path="/dashboard"
@@ -34,10 +44,26 @@ function App() {
             }
           />
           <Route
+            path="/assignments"
+            element={
+              <ProtectedRoute allowedRoles={["Admin"]}>
+                <Assignments />
+              </ProtectedRoute>
+            }
+          />
+          <Route
             path="/registrar"
             element={
               <ProtectedRoute allowedRoles={["Admin"]}>
                 <Registrar />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/teachers"
+            element={
+              <ProtectedRoute allowedRoles={["Admin"]}>
+                <Teachers />
               </ProtectedRoute>
             }
           />

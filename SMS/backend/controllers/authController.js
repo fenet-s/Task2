@@ -1,13 +1,45 @@
 const User = require('../models/User');
+const Student = require('../models/Student');
+const Teacher = require('../models/Teacher');
+const Parent = require('../models/Parent');
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 
 const login = async (req, res) => {
   try {
-    const { email, password } = req.body;
+    const { identifier, email, studentId, password } = req.body;
+    const loginValue = identifier || email || studentId;
 
-    // 1. Check if user exists
-    const user = await User.findOne({ email });
+    let user = null;
+    let studentProfile = null;
+    let teacherProfile = null;
+    let parentProfile = null;
+
+    if (loginValue) {
+      user = await User.findOne({ email: loginValue });
+    }
+
+    if (!user && loginValue) {
+      studentProfile = await Student.findOne({ studentId: loginValue }).populate('user');
+      if (studentProfile) {
+        user = studentProfile.user;
+      }
+    }
+
+    if (!user && loginValue) {
+      teacherProfile = await Teacher.findOne({ teacherId: loginValue }).populate('user');
+      if (teacherProfile) {
+        user = teacherProfile.user;
+      }
+    }
+
+    if (!user && loginValue) {
+      parentProfile = await Parent.findOne({ parentId: loginValue }).populate('user');
+      if (parentProfile) {
+        user = parentProfile.user;
+      }
+    }
+
     if (!user) {
       return res.status(400).json({ message: 'Invalid email or password' });
     }
@@ -25,16 +57,33 @@ const login = async (req, res) => {
       { expiresIn: '1d' }
     );
 
+    const responseUser = {
+      _id: user._id,
+      name: user.name,
+      email: user.email,
+      role: user.role,
+    };
+
+    if (user.role === 'Student') {
+      const student = studentProfile || await Student.findOne({ user: user._id });
+      if (student) responseUser.studentId = student.studentId;
+    }
+
+    if (user.role === 'Teacher') {
+      const teacher = teacherProfile || await Teacher.findOne({ user: user._id });
+      if (teacher) responseUser.teacherId = teacher.teacherId;
+    }
+
+    if (user.role === 'Parent') {
+      const parent = parentProfile || await Parent.findOne({ user: user._id });
+      if (parent) responseUser.parentId = parent.parentId;
+    }
+
     // 4. Return token and user details to frontend
     res.json({
       message: 'Logged in successfully',
       token,
-      user: {
-        _id: user._id,
-        name: user.name,
-        email: user.email,
-        role: user.role,
-      },
+      user: responseUser,
     });
   } catch (err) {
     res.status(500).json({ message: err.message });
