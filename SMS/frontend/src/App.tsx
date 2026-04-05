@@ -1,0 +1,84 @@
+﻿import {
+  BrowserRouter as Router,
+  Routes,
+  Route,
+  Navigate,
+} from "react-router-dom";
+import { AuthProvider } from "./context/AuthContext";
+import Login from "./pages/Login";
+import RegisterStudent from "./pages/RegisterStudent";
+import Dashboard from "./pages/Dashboard";
+import AttendanceChecklist from "./pages/AttendanceChecklist";
+import GradeSpreadsheet from "./pages/GradeSpreadsheet";
+import Registrar from "./pages/Registrar";
+import Bursar from "./pages/Bursar";
+import ReportCard from "./pages/ReportCard";
+import ProtectedRoute from "./components/ProtectedRoute";
+
+function App() {
+  return (
+    <AuthProvider>
+      <Router>
+        <Routes>
+          <Route path="/login" element={<Login />} />
+          <Route path="/register-student" element={<RegisterStudent />} />
+          <Route path="/" element={<Navigate to="/dashboard" replace />} />
+          <Route
+            path="/dashboard"
+            element={
+              <ProtectedRoute
+                allowedRoles={["Admin", "Teacher", "Student", "Parent"]}
+              >
+                <Dashboard />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/registrar"
+            element={
+              <ProtectedRoute allowedRoles={["Admin"]}>
+                <Registrar />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/bursar"
+            element={
+              <ProtectedRoute allowedRoles={["Admin"]}>
+                <Bursar />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/classroom/grades"
+            element={
+              <ProtectedRoute allowedRoles={["Admin", "Teacher"]}>
+                <GradeSpreadsheet />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/classroom/attendance"
+            element={
+              <ProtectedRoute allowedRoles={["Admin", "Teacher"]}>
+                <AttendanceChecklist />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/report-card"
+            element={
+              <ProtectedRoute
+                allowedRoles={["Admin", "Teacher", "Student", "Parent"]}
+              >
+                <ReportCard />
+              </ProtectedRoute>
+            }
+          />
+        </Routes>
+      </Router>
+    </AuthProvider>
+  );
+}
+
+export default App;
